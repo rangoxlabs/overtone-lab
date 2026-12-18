@@ -1,0 +1,16 @@
+{
+  "name": "overtone-lab",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "vendor": "esbuild tools/basic-pitch-entry.js --bundle --format=esm --minify --outfile=web/vendor/basic-pitch.js && mkdir -p web/vendor/model && cp node_modules/@spotify/basic-pitch/model/* web/vendor/model/",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node tools/test-core.mjs"
+  },
+  "devDependencies": {
+    "@spotify/basic-pitch": "^1.0.1",
+    "esbuild": "^0.28.2",
+    "wrangler": "^4.176.0"
+  }
+}

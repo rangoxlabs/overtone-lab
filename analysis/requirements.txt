@@ -1,0 +1,6 @@
+numpy
+scipy
+soundfile
+remotezip
+basic-pitch[onnx]
+setuptools<81

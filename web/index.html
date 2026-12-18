@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Guitar overtone lab</title>
+<meta name="claude:search" content="A plugin-style sound design tool that plays real guitar recordings while you reshape their overtones live. Knobs move where the overtones sit (spacing, stretch, snapping to intervals) and change their texture, with a note envelope, a master filter, three LFOs, three modulation envelopes, an envelope follower and a saturation stage, an advanced page for shaping overtones interval by interval, and drag-to-assign modulation with animated knobs. It looks like a hardware instrument panel with a glass display. Also called a harmonic series editor, additive resynthesis, or spectral guitar effect.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one painted-metal faceplate on a workbench. A glass display across the top,
+   modules below divided by engraved lines, a one-line info strip at the bottom edge. Single theme by choice. */
+:root {
+  color-scheme: dark;
+  --bench: #23261f;
+  --plate: #586450;
+  --engrave: #414b3b;
+  --ridge: #6c7862;
+  --legend: #f1ebd9;
+  --legend-dim: #dadbc6;
+  --knob: #161714;
+  --lamp: #f6a821;
+  --glass: #0e120c;
+  --trace: #ffbf52;
+  --grid: #2b3324;
+  --glass-text: #8f9a80;
+  --font-legend: "Barlow Semi Condensed", "Arial Narrow", Arial, sans-serif;
+  --font-body: "Barlow", "Helvetica Neue", Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+body { background: var(--bench); color: var(--legend); font-family: var(--font-body); font-size: 15px; line-height: 1.45; }
+main { max-width: 1120px; margin: 0 auto; padding: 24px 16px 56px; display: flex; flex-direction: column; gap: 28px; }
+
+.plate { background: var(--plate); border-radius: 6px; border-top: 1px solid var(--ridge); border-bottom: 2px solid #2f372b; padding: 18px 20px 0; display: flex; flex-direction: column; gap: 16px; }
+.top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 10px 20px; }
+h1 { font-family: var(--font-legend); font-weight: 700; font-size: 1.9rem; letter-spacing: -0.01em; line-height: 1; margin: 0; }
+h1 small { font-weight: 500; font-size: 0.95rem; color: var(--legend-dim); margin-left: 10px; letter-spacing: 0; }
+h2 { font-family: var(--font-legend); font-weight: 600; font-size: 1.05rem; margin: 0; }
+.tools, .transport { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+label.inline { font-family: var(--font-legend); font-weight: 500; color: var(--legend-dim); display: inline-flex; align-items: center; gap: 6px; }
+
+button, select { font-family: var(--font-legend); font-weight: 600; font-size: 0.95rem; color: var(--legend); background: var(--engrave); border: 1px solid #353e30; border-bottom-color: #2a3226; border-radius: 4px; padding: 6px 12px; cursor: pointer; }
+select { padding-right: 8px; max-width: 100%; }
+button:hover, select:hover { background: #4a5543; }
+button:focus-visible, select:focus-visible, input:focus-visible, .knob:focus-visible { outline: 2px solid var(--lamp); outline-offset: 2px; }
+button[aria-pressed="true"] { background: var(--knob); color: var(--lamp); border-color: #000; }
+#play { min-width: 84px; background: var(--knob); border-color: #000; }
+.time { font-family: var(--font-legend); font-weight: 500; font-variant-numeric: tabular-nums; color: var(--legend-dim); min-width: 96px; }
+button:disabled { opacity: 0.5; cursor: progress; }
+#status { color: var(--lamp); margin: 0; font-family: var(--font-legend); }
+
+canvas { display: block; width: 100%; }
+.glass { background: var(--glass); border-radius: 4px; border: 1px solid #000; border-bottom-color: var(--ridge); padding: 10px 12px; display: grid; grid-template-columns: 1.25fr 1fr; gap: 6px 18px; }
+.glass figure { margin: 0; min-width: 0; }
+.glass figcaption { font-family: var(--font-legend); font-weight: 500; font-size: 0.85rem; color: var(--glass-text); }
+#series, #spectrum { height: 150px; }
+.glass .wave { grid-column: 1 / -1; }
+#overview { height: 44px; cursor: pointer; }
+@media (max-width: 720px) { .glass { grid-template-columns: 1fr; } }
+
+.tabs { display: flex; gap: 6px; margin-bottom: -4px; }
+.tabs button[aria-selected="true"] { background: var(--knob); color: var(--lamp); border-color: #000; }
+.adv { border-top: 1px solid var(--engrave); box-shadow: inset 0 1px 0 var(--ridge); margin: 0 -20px; padding: 14px 20px 18px; display: flex; flex-direction: column; gap: 12px; }
+.advnote { margin: 0; max-width: 78ch; color: var(--legend-dim); }
+.ivcols { display: grid; grid-template-columns: repeat(13, minmax(62px, 1fr)); gap: 4px; overflow-x: auto; padding-bottom: 4px; }
+.ivcol { display: grid; justify-items: center; gap: 4px; padding: 8px 2px; border-radius: 4px; background: var(--engrave); min-width: 0; }
+.ivname { font-family: var(--font-legend); font-weight: 700; font-size: 1.05rem; }
+.ivwho { font-family: var(--font-legend); font-size: 0.8rem; color: var(--legend-dim); min-height: 1.2em; font-variant-numeric: tabular-nums; text-align: center; }
+.ivcol output { font-family: var(--font-legend); font-weight: 500; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.ivcol input[type="range"] { accent-color: var(--lamp); width: 54px; margin: 0; }
+.ivcol input.vert { writing-mode: vertical-lr; direction: rtl; width: 22px; height: 150px; }
+.modules { display: grid; grid-template-columns: repeat(12, 1fr); border-top: 1px solid var(--engrave); box-shadow: inset 0 1px 0 var(--ridge); margin: 0 -20px; }
+.module { padding: 14px 20px 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; border-bottom: 1px solid var(--engrave); border-right: 1px solid var(--engrave); }
+.m-series { grid-column: span 4; } .m-texture { grid-column: span 8; }
+.m-amp { grid-column: span 4; } .m-sat { grid-column: span 2; } .m-filter { grid-column: span 3; } .m-lfo { grid-column: span 3; }
+.m-menv { grid-column: span 4; } .m-matrix { grid-column: span 8; }
+.m-texture, .m-lfo, .m-matrix { border-right: 0; }
+@media (max-width: 900px) { .module { grid-column: 1 / -1; border-right: 0; } }
+.head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; }
+.head select, .head button { font-size: 0.88rem; padding: 4px 8px; }
+.knobs { display: flex; flex-wrap: wrap; gap: 10px 6px; }
+.module.idle .knobs, .module.idle .scope { opacity: 0.45; }
+.scope { background: var(--glass); border-radius: 3px; border: 1px solid #000; height: 54px; }
+
+.knob { width: 72px; display: grid; justify-items: center; gap: 1px; cursor: ns-resize; touch-action: none; user-select: none; border-radius: 4px; padding: 2px 0; }
+.knob svg { width: 58px; height: 58px; }
+.knob .track { fill: none; stroke: var(--engrave); stroke-width: 4; stroke-linecap: round; }
+.knob .val { fill: none; stroke: var(--lamp); stroke-width: 4; stroke-linecap: round; }
+.knob .cap { fill: var(--knob); stroke: #000; }
+.knob .ptr { stroke: var(--legend); stroke-width: 3; stroke-linecap: round; }
+.knob .name { font-family: var(--font-legend); font-weight: 600; font-size: 0.9rem; text-align: center; line-height: 1.15; }
+.knob .read { font-family: var(--font-legend); font-weight: 500; font-size: 0.85rem; color: var(--legend-dim); font-variant-numeric: tabular-nums; }
+
+.transport .master { margin-left: auto; }
+.transport .knob { grid-template-columns: auto auto; align-items: center; justify-items: start; width: auto; column-gap: 8px; }
+.transport .knob svg { width: 46px; height: 46px; grid-row: span 2; }
+.tip { position: fixed; z-index: 20; max-width: 300px; background: var(--knob); color: var(--legend); border: 1px solid #000; border-radius: 4px; padding: 7px 10px; font-size: 0.88rem; line-height: 1.35; pointer-events: none; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { position: relative; overflow: hidden; background: var(--knob); border-color: #000; padding: 5px 12px 8px; cursor: grab; touch-action: none; font-size: 0.88rem; }
+.chip:hover { background: #22241f; }
+.chip i { position: absolute; left: 0; bottom: 0; height: 4px; width: 100%; background: var(--c); transform-origin: left; transform: scaleX(0); }
+.chip::before { content: ""; position: absolute; left: 0; bottom: 0; height: 4px; width: 100%; background: var(--c); opacity: 0.28; }
+.chip.sel { box-shadow: inset 0 0 0 1px var(--c); }
+.ghost { position: fixed; z-index: 10; pointer-events: none; background: var(--knob); color: var(--legend); border: 1px solid var(--c); border-radius: 4px; padding: 4px 10px; font-family: var(--font-legend); font-weight: 600; font-size: 0.88rem; transform: translate(-50%, -130%); }
+.dragging, .dragging * { cursor: grabbing !important; }
+.dragging .knob[data-dest] .track { stroke: var(--legend-dim); stroke-dasharray: 2.5 3.2; }
+.knob.drop { background: var(--engrave); }
+.knob.drop .track { stroke: var(--legend); }
+.knob .mrange, .knob .mlive, .knob .mdot { fill: none; stroke-linecap: round; visibility: hidden; }
+.knob .mrange { stroke-width: 3.5; opacity: 0.45; }
+.knob .mlive { stroke-width: 3.5; }
+.knob .mdot { stroke-width: 8; }
+.knob.modded .mrange, .knob.modded .mlive, .knob.modded .mdot { visibility: visible; }
+.empty { font-family: var(--font-legend); color: var(--legend-dim); margin: 0; }
+#matrix { display: flex; flex-direction: column; gap: 6px; }
+.mrow { display: grid; grid-template-columns: 10px minmax(96px, 1fr) auto minmax(110px, 1.2fr) minmax(90px, 1.6fr) 48px auto; align-items: center; gap: 8px; }
+.mrow .sw { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+.mrow button { padding: 2px 8px; font-size: 0.88rem; }
+.mrow select { font-size: 0.88rem; padding: 4px 6px; min-width: 0; }
+.mrow .to { font-family: var(--font-legend); color: var(--legend-dim); font-size: 0.85rem; }
+.mrow input[type="range"] { width: 100%; accent-color: var(--lamp); min-width: 0; }
+.mrow output { font-family: var(--font-legend); font-weight: 500; font-variant-numeric: tabular-nums; text-align: right; font-size: 0.88rem; }
+@media (max-width: 520px) { .mrow { grid-template-columns: 10px 1fr auto 1fr; } .mrow input { grid-column: 1 / 4; } }
+
+.info { margin: 0 -20px; padding: 9px 20px 10px; background: var(--engrave); border-radius: 0 0 6px 6px; font-family: var(--font-legend); font-weight: 500; color: var(--legend); min-height: 2.6em; }
+
+.notes { color: var(--legend-dim); display: grid; grid-template-columns: 1fr 1fr; gap: 20px 32px; }
+@media (max-width: 800px) { .notes { grid-template-columns: 1fr; } }
+.notes h2 { color: var(--legend); margin-bottom: 8px; }
+.notes ul { margin: 0; padding-left: 18px; }
+.notes li { margin-bottom: 6px; max-width: 62ch; }
+.notes p { margin: 8px 0 0; max-width: 62ch; }
+table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #3a3f34; }
+th { font-family: var(--font-legend); font-weight: 600; color: var(--legend); }
+td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tablewrap { overflow-x: auto; }
+</style>
+</head>
+<body>
+<main>
+  <div class="plate" id="plate">
+    <div class="top">
+      <h1>Overtone lab <small>guitar harmonic series and texture</small></h1>
+      <div class="tools">
+        <label class="inline" data-hint="Starting points. They have not been tuned by ear; push them around.">Preset <select id="preset"></select></label>
+        <button id="copy" data-hint="Copies every control's value as text, so a sound can be shared or rebuilt later.">Copy settings</button>
+        <button id="reset" data-hint="Puts every control back to its default.">Reset</button>
+      </div>
+    </div>
+
+    <div class="transport">
+      <label class="inline" data-hint="Real guitar recordings, taken apart ahead of time into each note's overtones.">Guitar <select id="clip"></select></label>
+      <button id="upload" data-hint="Use your own recording: a WAV or MP3 of one guitar, ideally a clean DI. It is analysed in your browser and never uploaded anywhere. The first 30 seconds are used.">Upload your own</button>
+      <input type="file" id="file" accept="audio/*,.wav,.mp3,.aiff,.aif,.flac,.m4a,.ogg" hidden>
+      <button id="play" data-hint="Play or pause. Space does the same.">Play</button>
+      <button id="loop" aria-pressed="true" data-hint="Repeat the clip.">Loop</button>
+      <button id="bypass" aria-pressed="false" data-hint="Switch to the untouched recording and back. Key: B.">Original</button>
+      <span class="time" id="time">0.0 / 0.0 s</span>
+      <div class="knobs master" id="knobs-master"></div>
+      <p id="status" role="status"></p>
+    </div>
+
+    <div class="glass">
+      <figure data-hint="Each line is one overtone. Left to right is how far above the note it sits; height is how much the texture controls turn it up or down (dashed line is no change). Ticks underneath mark a normal string.">
+        <figcaption>Overtone positions and levels</figcaption>
+        <canvas id="series"></canvas>
+      </figure>
+      <figure data-hint="What is playing right now, low frequencies on the left. The thin grey line is the master filter.">
+        <figcaption>Live spectrum</figcaption>
+        <canvas id="spectrum"></canvas>
+      </figure>
+      <figure class="wave" data-hint="The whole clip. Click to jump.">
+        <canvas id="overview"></canvas>
+      </figure>
+    </div>
+
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tab-main" aria-selected="true" data-hint="The main controls.">Main</button>
+      <button role="tab" id="tab-adv" aria-selected="false" data-hint="Set the level and tuning of the overtones interval by interval, from the root up to the octave.">Advanced: intervals</button>
+    </div>
+
+    <section class="adv" id="adv" hidden aria-label="Intervals">
+      <div class="head"><h2>Intervals, from the root up to the octave</h2>
+        <div class="tools">
+          <button id="ivPower" data-hint="Keeps only the root, the fifths and the octaves, and switches every other interval off.">Root, 5ths and octaves only</button>
+          <button id="ivResetG" data-hint="Puts every interval's level back to no change.">Reset levels</button>
+          <button id="ivResetT" data-hint="Puts every interval's tuning back to no change.">Reset tuning</button>
+        </div></div>
+      <p class="advnote">Every overtone lands on some interval above the note it belongs to: the 3rd, 6th and 12th overtones are fifths, the 5th and 10th are major thirds, and so on. Each column sets the level (tall slider, in dB, bottom is off) and the tuning (small slider, in cents) of all the overtones on that interval. The Harmonic series knobs on the Main page move overtones between columns.</p>
+      <div class="ivcols" id="ivcols"></div>
+    </section>
+
+    <div class="modules" id="modules">
+      <section class="module m-series" aria-label="Harmonic series">
+        <div class="head"><h2>Harmonic series</h2>
+          <select id="snapSet" aria-label="Snap set" data-hint="The intervals Snap pulls overtones onto. Minor chord, for example, moves the major-third overtone down to a minor third."></select></div>
+        <div class="knobs" id="knobs-series"></div>
+      </section>
+      <section class="module m-texture" aria-label="Texture">
+        <div class="head"><h2>Texture</h2></div>
+        <div class="knobs" id="knobs-texture"></div>
+      </section>
+
+      <section class="module m-amp" aria-label="Note envelope">
+        <div class="head"><h2>Note envelope</h2>
+          <button id="ampOn" aria-pressed="false" data-hint="Reshapes how each note starts, holds and ends. Off leaves the guitarist's own dynamics alone.">Off</button></div>
+        <canvas class="scope" id="g-amp"></canvas>
+        <div class="knobs" id="knobs-amp"></div>
+      </section>
+      <section class="module m-sat" aria-label="Saturation">
+        <div class="head"><h2>Saturation</h2></div>
+        <canvas class="scope" id="g-sat"></canvas>
+        <select id="satTarget" aria-label="What to saturate" data-hint="What gets saturated. Harmonics: the rebuilt overtones. Pick and leftover: the recorded guitar that is left. Both: everything together."></select>
+        <button id="satDry" aria-pressed="false" data-hint="Also saturates the dry side of the Dry / wet knob, using the same Drive. With Dry / wet at 0% you then hear the original guitar, saturated.">Dry side: off</button>
+        <div class="knobs" id="knobs-sat"></div>
+      </section>
+      <section class="module m-filter" aria-label="Master filter">
+        <div class="head"><h2>Master filter</h2>
+          <select id="fType" aria-label="Filter type" data-hint="Filters the whole output, after saturation: overtones, pick and leftover together."></select></div>
+        <canvas class="scope" id="g-filter"></canvas>
+        <div class="knobs" id="knobs-filter"></div>
+      </section>
+      <section class="module m-lfo" aria-label="LFO">
+        <div class="head"><h2>LFOs</h2>
+          <select id="lfoShape" aria-label="LFO shape" data-hint="The shape of this LFO's repeating movement."></select></div>
+        <div class="chips" id="chips-lfo"></div>
+        <canvas class="scope" id="g-lfo"></canvas>
+        <div class="knobs" id="knobs-lfo"></div>
+      </section>
+
+      <section class="module m-menv" aria-label="Modulation envelope">
+        <div class="head"><h2>Mod envelopes</h2></div>
+        <div class="chips" id="chips-env"></div>
+        <canvas class="scope" id="g-menv"></canvas>
+        <div class="knobs" id="knobs-menv"></div>
+      </section>
+      <section class="module m-matrix" aria-label="Modulation matrix">
+        <div class="head"><h2>Modulation</h2>
+          <button id="addMod" data-hint="Adds a slot you can set with the menus, as an alternative to dragging.">Add slot</button></div>
+        <div class="chips" id="chips-fol"></div>
+        <div id="matrix"></div>
+      </section>
+    </div>
+
+    <p class="info" id="info">Drag a knob up or down; Shift for fine steps, double-click to reset. Drag an LFO, envelope or Follower chip onto a knob to make it move that knob. Rest the pointer on any control for an explanation.</p>
+  </div>
+
+  <div class="notes">
+    <section>
+      <h2>What you are hearing</h2>
+      <ul>
+        <li>Each clip was taken apart ahead of time into every note's overtones, plus a leftover (pick clicks and anything the analysis missed). The overtones are rebuilt live, so every control acts immediately.</li>
+        <li>With everything at its default, the rebuild is close to the original but not identical. Use Original to compare.</li>
+        <li>Mod envelopes fire per note for the overtone controls. For Pick, Leftover and the filter they follow the most recent note, because those are shared by all notes. The moving rings on the knobs also show the most recent note.</li>
+        <li>The note envelope shapes the rebuilt overtones only. The recorded pick click has its own knob.</li>
+        <li>Saturation can act on the rebuilt harmonics, on the recorded pick and leftover, or on both. It comes before the filter.</li>
+        <li>Dry / wet blends the untouched recording back in after everything else. The Dry side switch in Saturation drives that recording with the same Drive amount, and it is not affected by the filter.</li>
+        <li>The rebuilt overtones are not lined up wave-for-wave with the recording, so in-between settings can sound slightly phasey.</li>
+        <li>The clips are pickup recordings of an acoustic guitar from the GuitarSet research dataset (Xi et al., 2018, CC BY 4.0), not an electric guitar DI.</li>
+        <li>Upload your own takes a recording apart in your browser, using the same method as the built-in clips. Nothing is sent to a server. It works best on one clean guitar and takes around ten to thirty seconds.</li>
+        <li>None of this has been judged by ear yet.</li>
+      </ul>
+    </section>
+    <section>
+      <h2>How cleanly each clip came apart</h2>
+      <div class="tablewrap">
+      <table>
+        <thead><tr><th>Clip</th><th>Notes found</th><th>False notes</th><th>Leftover below guitar</th></tr></thead>
+        <tbody id="stats"></tbody>
+      </table>
+      </div>
+      <p>Scored against the dataset's own note annotations. A missed note stays in the leftover as plain guitar and ignores the controls. A false note adds overtones that were not played. The note finder was trained on data that includes this dataset, so expect somewhat worse on other recordings.</p>
+    </section>
+  </div>
+</main>
+<script>
+window.LAB_CLIPS = [
+  { id: "line_jazz", label: "Jazz line", found: "19 of 21", falseNotes: "5 of 23", leftover: "20 dB" },
+  { id: "line_bossa", label: "Bossa nova line", found: "27 of 28", falseNotes: "4 of 26", leftover: "16 dB" },
+  { id: "chords_rock", label: "Rock chords", found: "82 of 85", falseNotes: "20 of 61", leftover: "18 dB" },
+  { id: "chords_folk", label: "Singer-songwriter chords", found: "80 of 92", falseNotes: "19 of 89", leftover: "18 dB" },
+];
+</script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
