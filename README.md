@@ -2,6 +2,8 @@
 
 A sound-design tool for guitar. It takes a guitar recording apart into every note's overtones, then rebuilds them live while you move them around: where they sit above each note (the harmonic series) and how loud they are and how they behave (the texture). Pitch, timing and dynamics stay the player's.
 
+**Try it:** https://overtone-lab.pete-1fd.workers.dev
+
 This is an experiment toward an audio plugin, built as a web page so it can be tried and shared quickly. Nothing in it has been tuned by ear yet.
 
 ## What it does
